@@ -2,7 +2,7 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.11.28-1617';
+  const VERSIONE = '2026.12.01-0904';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
     inizioSulSerio: null, testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
@@ -484,7 +484,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'copia su GitHub più sicura';
+  const NOVITA = 'Saldi anche negativi: tasto ± accanto al campo';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -745,6 +745,47 @@
     const c = el('label', 'campo');
     c.appendChild(el('span', '', etichetta));
     c.appendChild(input);
+    return c;
+  }
+  // Il saldo può essere negativo (01/12/2026, sua richiesta: «−50 nel digitale», soldi che fa finta di non avere). Il
+  // tastierino «decimal» dell'iPhone non ha il meno: il tasto ± lo mette e lo toglie senza chiudere la tastiera.
+  function campoConSegno(etichetta, inp) {
+    // un div e non una <label> intorno: dentro una label il tasto su WebKit non riceveva il tocco (01/12/2026)
+    const c = el('div', 'campo');
+    const l = el('label', '', etichetta);
+    l.htmlFor = inp.id;
+    c.appendChild(l);
+    const riga = el('div', 'campo-segno');
+    const b = el('button', 'tasto-segno', '±');
+    b.type = 'button';
+    const aggiorna = () => {
+      const neg = inp.value.trim().startsWith('-') || inp.value.trim().startsWith('−');
+      b.classList.toggle('negativo', neg);
+      b.setAttribute('aria-pressed', String(neg));
+    };
+    b.setAttribute('aria-label', 'Saldo negativo');
+    const cambia = () => {
+      const t = inp.value.trim();
+      inp.value = /^[-−]/.test(t) ? t.replace(/^[-−]\s*/, '') : '-' + t;
+      aggiorna();
+    };
+    // La tastiera resta aperta: col dito si cambia al touchend e lo si ferma lì (niente click, il campo tiene il fuoco);
+    // col mouse si ferma il mousedown. Non il pointerdown: su WebKit fermarlo cancella anche il tocco (01/12/2026).
+    let x0 = 0, y0 = 0;
+    b.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    b.addEventListener('touchend', e => {
+      const t = e.changedTouches[0];
+      if (Math.hypot(t.clientX - x0, t.clientY - y0) > 10 || !e.cancelable) return;   // era uno scorrimento, o tocca al click
+      e.preventDefault();
+      cambia();
+    });
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', e => { e.preventDefault(); cambia(); });
+    inp.addEventListener('input', aggiorna);
+    riga.appendChild(inp);
+    riga.appendChild(b);
+    c.appendChild(riga);
+    aggiorna();
     return c;
   }
   function inputTesto(valore, modo) {
@@ -1678,7 +1719,7 @@
         const inp = inputTesto(sa !== null ? (sa < 0 ? '-' : '') + formatoPerCampo(sa) : '', 'decimal');
         inp.placeholder = '0,00';
         inp.id = 'saldo' + maiuscola(c.id);
-        corpo.appendChild(campo(c.icona + ' ' + c.nome + ' oggi, in euro', inp));
+        corpo.appendChild(campoConSegno(c.icona + ' ' + c.nome + ' oggi, in euro', inp));
         if (c.id === 'cripto') corpo.appendChild(el('p', 'nota-campo', 'In euro, al valore di oggi. Non conta nei mesi di autonomia.'));
         campi.push([c.id, inp, sa]);
       }
