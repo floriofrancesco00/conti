@@ -2,7 +2,7 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.12.01-0904';
+  const VERSIONE = '2026.12.08-1258';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
     inizioSulSerio: null, testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
@@ -443,6 +443,7 @@
   const inConto = id => ({ contanti: 'in contanti', digitale: 'in digitale', cripto: 'in cripto' })[id] || '';
   const contoDi = m => (m && CONTI_ID.includes(m.conto) ? m.conto : A.CONTO_BASE);
   const eSpostamento = m => !!m && m.tipo === 'spostamento';
+  pulisciImparate();   // vedi «smentite»: le parole imparate che i movimenti segnati smentiscono
   // il movimento riguarda il conto c (null = tutti): uno spostamento sia dove parte sia dove arriva
   const tocca = (m, c) => !c || (eSpostamento(m) ? m.da === c || m.verso === c : contoDi(m) === c);
   const etichettaConto = x => (eSpostamento(x) ? nomeConto(x.da) + ' → ' + nomeConto(x.verso) : nomeConto(contoDi(x)));
@@ -484,7 +485,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'Saldi anche negativi: tasto ± accanto al campo';
+  const NOVITA = 'Parole imparate più prudenti: un rimborso non trasforma più in entrata le spese con le stesse parole';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -1224,18 +1225,65 @@
     rileggi();
   }
 
-  function impara(descrizione, tipo, categoria) {
-    for (const p of A.paroleSignificative(descrizione)) { delete stato.imparate[p]; stato.imparate[p] = { tipo, categoria }; }   // in fondo: è la più nuova
+  // Le parole che i movimenti già segnati smentiscono non si imparano (08/12/2026). Il 05/12 «McDonald» col nome di un amico,
+  // corretto in Rimborsi sui contanti, aveva insegnato «mcdonald» = entrata Rimborsi in contanti: il McDonald dopo sarebbe stato
+  // un +15 € di rimborso. Ma «McDonald» era già un'uscita di Cibo sul digitale: una parola che ha voluto dire due cose
+  // diverse non è un indizio. Si guarda ogni movimento segnato (tranne quello che si sta correggendo).
+  function smentite(parole, valore, salvo) {
+    const fuori = new Set();
+    if (!parole.length) return fuori;
+    const cerca = new Set(parole);
+    for (const m of stato.movimenti) {
+      if (m === salvo || eSpostamento(m)) continue;
+      const v = valore(m);
+      for (const p of A.paroleSignificative(m.descrizione)) if (cerca.has(p) && v !== valore.atteso) fuori.add(p);
+    }
+    return fuori;
+  }
+  function impara(descrizione, tipo, categoria, salvo) {
+    const parole = A.paroleSignificative(descrizione);
+    const val = Object.assign(m => m.tipo + '|' + m.categoria, { atteso: tipo + '|' + categoria });
+    const no = smentite(parole, val, salvo);
+    for (const p of parole) { delete stato.imparate[p]; if (!no.has(p)) stato.imparate[p] = { tipo, categoria }; }   // in fondo: è la più nuova
     const chiavi = Object.keys(stato.imparate);   // tetto: le ultime 600 parole
     if (chiavi.length > 600) for (const k of chiavi.slice(0, chiavi.length - 600)) delete stato.imparate[k];
   }
 
   // il conto corretto a mano: la volta dopo le stesse parole vanno lì da sole (se non si sta guardando un conto)
-  function imparaConto(descrizione, conto) {
+  function imparaConto(descrizione, conto, salvo) {
     if (!CONTI_ID.includes(conto)) return;
-    for (const p of A.paroleSignificative(descrizione)) { delete stato.imparatiConti[p]; stato.imparatiConti[p] = conto; }
+    const parole = A.paroleSignificative(descrizione);
+    const no = smentite(parole, Object.assign(m => contoDi(m), { atteso: conto }), salvo);
+    for (const p of parole) { delete stato.imparatiConti[p]; if (!no.has(p)) stato.imparatiConti[p] = conto; }
     const chiavi = Object.keys(stato.imparatiConti);   // tetto: le ultime 600 parole
     if (chiavi.length > 600) for (const k of chiavi.slice(0, chiavi.length - 600)) delete stato.imparatiConti[k];
+  }
+
+  // All'apertura: via le parole imparate che i movimenti smentiscono (quelle insegnate prima della regola qui sopra),
+  // e quelle che non dicono niente (i mesi: una provvigione «… novembre» aveva insegnato «novembre» = Provvigioni).
+  // Torna quante ne ha tolte.
+  function pulisciImparate() {
+    let tolte = 0;
+    const viste = new Map();   // parola → { cat: Set, conti: Set }
+    for (const m of stato.movimenti) {
+      if (eSpostamento(m)) continue;
+      for (const p of A.paroleSignificative(m.descrizione)) {
+        if (!(p in stato.imparate) && !(p in stato.imparatiConti)) continue;
+        if (!viste.has(p)) viste.set(p, { cat: new Set(), conti: new Set() });
+        viste.get(p).cat.add(m.tipo + '|' + m.categoria);
+        viste.get(p).conti.add(contoDi(m));
+      }
+    }
+    const vuota = p => !A.paroleSignificative(p).length;   // parole che oggi non contano più (mesi, giorni)
+    for (const [p, v] of Object.entries(stato.imparate)) {
+      const w = viste.get(p);
+      if (vuota(p) || !v || (w && (w.cat.size > 1 || !w.cat.has(v.tipo + '|' + v.categoria)))) { delete stato.imparate[p]; tolte++; }
+    }
+    for (const [p, c] of Object.entries(stato.imparatiConti)) {
+      const w = viste.get(p);
+      if (vuota(p) || (w && (w.conti.size > 1 || !w.conti.has(c)))) { delete stato.imparatiConti[p]; tolte++; }
+    }
+    return tolte;
   }
 
   function salvaFrase() {
@@ -2555,8 +2603,8 @@
         leggiCampi();
         if (!(bozza.importo > 0)) { mostraToast('Importo non valido'); inImp.focus(); return false; }
         const spost = eSpostamento(bozza) || eSpostamento(orig);
-        if (!spost && (bozza.tipo !== orig.tipo || bozza.categoria !== orig.categoria)) impara(bozza.descrizione, bozza.tipo, bozza.categoria);
-        if (!spost && contoDi(bozza) !== contoDi(orig)) imparaConto(bozza.descrizione, contoDi(bozza));
+        if (!spost && (bozza.tipo !== orig.tipo || bozza.categoria !== orig.categoria)) impara(bozza.descrizione, bozza.tipo, bozza.categoria, orig);
+        if (!spost && contoDi(bozza) !== contoDi(orig)) imparaConto(bozza.descrizione, contoDi(bozza), orig);
         Object.assign(orig, {
           tipo: bozza.tipo, categoria: bozza.categoria, data: bozza.data, descrizione: bozza.descrizione || bozza.categoria,
           importo: bozza.importo, modificato: new Date().toISOString()
@@ -2797,6 +2845,7 @@
       ids.add(id);
       esito.aggiunti++;
     }
+    pulisciImparate();
     scrivi();
     return esito;
   }
@@ -4903,7 +4952,7 @@
     generaRicorrenti, saldoAttuale, liquidi, fondoTasse, speseMedie, totaleFissi, rinomina, aggiungiCategoria, eliminaCategoria,
     materializza, migra, apriEsporta, apriTrasloco, statoVoce: () => statoVoce, versionePronta: () => versionePronta,
     vista: () => vista, faseVoce: fase, scegliVistaConto, saldoVisibile: () => saldoVisibile,
-    controllaVersione, novita: NOVITA, soliteSpese, cerca, confronto, apriCerca, apriMovimenti, apriSuoni, spazioUsato,
+    controllaVersione, novita: NOVITA, impara, imparaConto, pulisciImparate, soliteSpese, cerca, confronto, apriCerca, apriMovimenti, apriSuoni, spazioUsato,
     apriAutonomia, apriFeste, elencoCopie, leggiDati, inIdb: () => inIdb, soloLettura: () => soloLettura, gh: () => gh, copiaSuGithub, apriGithub, salvaCopia, nuovoGiorno, festaDiOggi, santoDi: () => santoDi(oggi()), anteprimaFesta
   };
 })();

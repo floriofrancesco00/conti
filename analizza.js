@@ -597,9 +597,11 @@
   }
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, j) => a + j);
 
+  // mesi e giorni non dicono che spesa è: una provvigione «… novembre» aveva insegnato «novembre» = Provvigioni (08/12/2026)
+  const SENZA_SENSO = new Set([...MESI, ...GIORNI, 'domani', 'stamattina', 'stasera', 'stanotte', 'settimana', 'mese', 'anno']);
   function paroleSignificative(descrizione) {
     return normalizza(descrizione).replace(/[^a-z0-9&' ]/g, ' ').split(/\s+/)
-      .filter(p => p.length >= 3 && !VUOTE.has(p) && !/^\d+$/.test(p));
+      .filter(p => p.length >= 3 && !VUOTE.has(p) && !SENZA_SENSO.has(p) && !/^\d+$/.test(p));
   }
 
   function esiste(tipo, nome, personali) { return elenco(tipo, personali).some(c => c.nome === nome && !c.nascosta); }
@@ -806,7 +808,10 @@
     for (const p of paroleSignificative(descrizione)) {
       const regola = imparate[p];
       if (!regola) continue;
-      if (!certo && esiste(regola.tipo, regola.categoria, opz.categorie)) tipo = regola.tipo;
+      // una parola imparata cambia il tipo solo se la frase non ha già una spesa (o un'entrata) riconosciuta: il nome di
+      // un amico, imparato da un rimborso, non fa diventare un'entrata «pizza con [amico] 10» (08/12/2026)
+      if (!certo && regola.tipo !== tipo && esiste(regola.tipo, regola.categoria, opz.categorie) &&
+        !(investe || categoriaPer(tipo, spaziatoCat, opz.categorie))) tipo = regola.tipo;
       if (regola.tipo === tipo && esiste(tipo, regola.categoria, opz.categorie)) { categoria = regola.categoria; catCerta = true; break; }
     }
     if (!categoria && investe) {
