@@ -50,7 +50,8 @@
       { nome: 'Donazioni', icona: '🎁', parole: ['donazione', 'donazioni', 'donato', 'donati', 'regalo', 'regalato', 'regalati'] },
       { nome: 'Vendite', icona: '🏷️', parole: ['venduto', 'vendita', 'vinted', 'subito', 'ebay'] },
       { nome: 'Favori', icona: '🌱', parole: ['favore', 'favori'] },
-      { nome: 'Ritirato dagli investimenti', icona: '💰', parole: ['dividendo', 'dividendi', 'cedola', 'cedole', 'interessi', 'staking', 'disinvestito', 'disinvestiti', 'riscattato'] },
+      { nome: 'Ritirato dagli investimenti', icona: '💰', parole: ['dividendo', 'dividendi', 'cedola', 'cedole', 'interessi', 'staking', 'disinvestito', 'disinvestiti', 'riscattato',
+        'provento', 'proventi', 'rendimento', 'rendimenti'] },
       { nome: 'Altre entrate', icona: '•', parole: [] }
     ]
   };
@@ -70,7 +71,8 @@
   const INVESTE = PAROLE_INVESTIMENTI.concat(['investire', 'investo']);
   const RITIRA = ['venduto', 'venduti', 'vendita', 'prelevato', 'prelevati', 'ritirato', 'ritirati', 'disinvestito',
     'disinvestiti', 'riscattato', 'rientrato', 'rientrati', 'incassato', 'incassati', 'tornati', 'scaduto', 'rimborsato'];
-  const RENDITA = ['dividendo', 'dividendi', 'cedola', 'cedole', 'interessi', 'staking'];
+  // «proventi da certificati» (08/12/2026, trovato rileggendo i suoi movimenti): era un'uscita in Investimenti
+  const RENDITA = ['dividendo', 'dividendi', 'cedola', 'cedole', 'interessi', 'staking', 'provento', 'proventi', 'rendimento', 'rendimenti'];
   const ENTRA = ['entrata', 'entrate', 'incassato', 'incassati', 'incasso', 'ricevuto', 'ricevuti', 'provvigione',
     'provvigioni', 'stipendio', 'rimborso', 'rimborsi', 'guadagnato', 'guadagnati', 'guadagno', 'venduto', 'venduti',
     'vendita', 'mi ha dato', 'mi hanno dato', 'mi ha pagato', 'mi hanno pagato', 'mi ha restituito', 'mi hanno restituito',
@@ -805,9 +807,19 @@
     // categoria: prima le parole imparate dalle correzioni, poi gli investimenti, poi il dizionario
     let categoria = null, catCerta = false;
     const imparate = opz.imparate || {};
-    for (const p of paroleSignificative(descrizione)) {
+    const parDesc = paroleSignificative(descrizione);
+    // la descrizione intera già corretta una volta («=pizza amici»): vince su tutto, anche sul dizionario (08/12/2026)
+    const intera = parDesc.length ? imparate['=' + parDesc.join(' ')] : null;
+    if (intera && (!certo || intera.tipo === tipo) && esiste(intera.tipo, intera.categoria, opz.categorie)) {
+      tipo = intera.tipo; categoria = intera.categoria; catCerta = true;
+    }
+    for (const p of categoria ? [] : parDesc) {
       const regola = imparate[p];
       if (!regola) continue;
+      // una parola imparata non vince sul dizionario se non è la parola che il dizionario ha riconosciuto (08/12/2026, sua
+      // richiesta): «pass», imparato da «Clash Royale pass» in Svago, non porta in Svago «pass metro 2» (Trasporti)
+      const diz = categoriaPer(tipo, spaziatoCat, opz.categorie);
+      if (diz && diz.nome !== regola.categoria && !paroleSignificative(diz.parola || '').includes(p)) continue;
       // una parola imparata cambia il tipo solo se la frase non ha già una spesa (o un'entrata) riconosciuta: il nome di
       // un amico, imparato da un rimborso, non fa diventare un'entrata «pizza con [amico] 10» (08/12/2026)
       if (!certo && regola.tipo !== tipo && esiste(regola.tipo, regola.categoria, opz.categorie) &&

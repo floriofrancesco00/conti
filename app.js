@@ -2,7 +2,7 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.12.08-1258';
+  const VERSIONE = '2026.12.08-1414';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
     inizioSulSerio: null, testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
@@ -485,7 +485,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'Parole imparate più prudenti: un rimborso non trasforma più in entrata le spese con le stesse parole';
+  const NOVITA = 'Il dizionario vince sulle parole imparate (pass metro va in Trasporti), le correzioni valgono per la frase intera, i proventi sono entrate';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -1245,6 +1245,14 @@
     const val = Object.assign(m => m.tipo + '|' + m.categoria, { atteso: tipo + '|' + categoria });
     const no = smentite(parole, val, salvo);
     for (const p of parole) { delete stato.imparate[p]; if (!no.has(p)) stato.imparate[p] = { tipo, categoria }; }   // in fondo: è la più nuova
+    // anche la descrizione intera («=pizza amici»), che vince sul dizionario: corretta una volta, la stessa frase va lì da sola
+    if (parole.length) {
+      const intera = '=' + parole.join(' '), atteso = tipo + '|' + categoria;
+      const smentita = stato.movimenti.some(m => m !== salvo && !eSpostamento(m) && m.tipo + '|' + m.categoria !== atteso &&
+        '=' + A.paroleSignificative(m.descrizione).join(' ') === intera);
+      delete stato.imparate[intera];
+      if (!smentita) stato.imparate[intera] = { tipo, categoria };
+    }
     const chiavi = Object.keys(stato.imparate);   // tetto: le ultime 600 parole
     if (chiavi.length > 600) for (const k of chiavi.slice(0, chiavi.length - 600)) delete stato.imparate[k];
   }
@@ -1275,13 +1283,37 @@
       }
     }
     const vuota = p => !A.paroleSignificative(p).length;   // parole che oggi non contano più (mesi, giorni)
+    const intere = new Map();   // «=descrizione» → i tipo|categoria dei movimenti con quella descrizione
+    for (const m of stato.movimenti) {
+      if (eSpostamento(m)) continue;
+      const k = '=' + A.paroleSignificative(m.descrizione).join(' ');
+      if (!intere.has(k)) intere.set(k, new Set());
+      intere.get(k).add(m.tipo + '|' + m.categoria);
+    }
     for (const [p, v] of Object.entries(stato.imparate)) {
+      if (p[0] === '=') {
+        const w = intere.get(p);
+        if (!v || vuota(p) || (w && (w.size > 1 || !w.has(v.tipo + '|' + v.categoria)))) { delete stato.imparate[p]; tolte++; }
+        continue;
+      }
       const w = viste.get(p);
       if (vuota(p) || !v || (w && (w.cat.size > 1 || !w.cat.has(v.tipo + '|' + v.categoria)))) { delete stato.imparate[p]; tolte++; }
     }
     for (const [p, c] of Object.entries(stato.imparatiConti)) {
       const w = viste.get(p);
       if (vuota(p) || (w && (w.conti.size > 1 || !w.conti.has(c)))) { delete stato.imparatiConti[p]; tolte++; }
+    }
+    // le correzioni di prima della frase intera (08/12/2026): un movimento che una parola imparata conferma ma che oggi,
+    // col dizionario che vince, si leggerebbe diverso («McDonald» + un amico, corretto in Rimborsi) diventa «=descrizione»
+    for (const m of stato.movimenti) {
+      if (eSpostamento(m)) continue;
+      const parole = A.paroleSignificative(m.descrizione);
+      const k = '=' + parole.join(' '), atteso = m.tipo + '|' + m.categoria;
+      if (!parole.length || stato.imparate[k] || (intere.get(k) || new Set()).size !== 1) continue;
+      if (!parole.some(p => stato.imparate[p] && stato.imparate[p].tipo + '|' + stato.imparate[p].categoria === atteso)) continue;
+      let r = null;
+      try { r = A.analizza(m.descrizione + ' 1', { oggi: new Date(), adesso: new Date(), imparate: stato.imparate, categorie: stato.categorie }); } catch (e) { continue; }
+      if (r && r.tipo + '|' + r.categoria !== atteso) stato.imparate[k] = { tipo: m.tipo, categoria: m.categoria };
     }
     return tolte;
   }
