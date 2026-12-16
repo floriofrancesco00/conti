@@ -2,7 +2,7 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.12.08-1414';
+  const VERSIONE = '2026.12.16-1714';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
     inizioSulSerio: null, testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
@@ -485,7 +485,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'Il dizionario vince sulle parole imparate (pass metro va in Trasporti), le correzioni valgono per la frase intera, i proventi sono entrate';
+  const NOVITA = 'santo del giorno corretto, dal calendario';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -3785,7 +3785,7 @@
         }
       };
       corpo.appendChild(el('div', 'titoletto', 'Santi del giorno'));
-      corpo.appendChild(el('p', '', 'Da Wikipedia (CC BY-SA 4.0): il calendario di oggi, quello del 1954 e le pagine dei giorni.'));
+      corpo.appendChild(el('p', '', 'Dal calendario di santodelgiorno.it.'));
       if (creditiSuoni) scrivi(creditiSuoni);
       else fetch('suoni/suoni.json').then(r => r.json()).then(l => { creditiSuoni = l; if (document.body.contains(us)) scrivi(l); }).catch(() => {});
     });
@@ -4357,7 +4357,7 @@
   // sinistra, sotto la data, il nome del santo di oggi: può essere un buon aggancio per fare gli auguri».
   // Le feste stanno in feste.js; nei loro giorni: il saluto sotto la data, i colori del titolo, la pioggia di simboli
   // all'apertura, il suono della festa al posto della sigla (se c'è), le monete delle entrate a tema. Il compleanno lo
-  // scrive lui in Menù → Feste e santi e resta sul telefono. Il santo da santi.json (fai_santi.py, da Wikipedia).
+  // scrive lui in Menù → Feste e santi e resta sul telefono. Il santo da santi.json (fai_santi.py, da santodelgiorno.it).
   const F = window.Feste;
   const festeAccese = () => pref.feste !== false;
   let festaProva = null;   // l'anteprima dal menù: { festa, fino }
@@ -4374,7 +4374,7 @@
     $('festa').textContent = f ? f.saluto : '';
     $('santo').hidden = !s;
     // «Oggi è Sant'Ilario», ma «Oggi: Dedicazione delle basiliche…» per le celebrazioni che non sono una persona
-    $('santo').textContent = s ? (/^(San|Sant|Santa|Santi|Sante|Santo|Beata|Madonna|Maria|Nostra)\b|^Sant'/i.test(s) ? 'Oggi è ' : 'Oggi: ') + s : '';
+    $('santo').textContent = s ? (/^(San|Sant|Santa|Santi|Sante|Santo|Beato|Beata|Madonna|Maria|Nostra)\b|^Sant'/i.test(s) ? 'Oggi è ' : 'Oggi: ') + s : '';
     // i colori della festa sul titolo infuocato; non sul titolo semplice delle edizioni degli amici («Conti», bianco),
     // dove il colore non è ritagliato sulle lettere e farebbe un rettangolo
     const t = document.querySelector('.titolo-giu');
@@ -4469,7 +4469,7 @@
         righe.appendChild(x);
       }
       corpo.appendChild(righe);
-      corpo.appendChild(el('p', 'nota', 'Dai calendari di oggi e di una volta (Wikipedia).'));
+      corpo.appendChild(el('p', 'nota', 'Dal calendario di santodelgiorno.it.'));
     });
   }
 
