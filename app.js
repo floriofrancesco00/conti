@@ -2,7 +2,7 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.12.16-1714';
+  const VERSIONE = '2026.12.24-1807';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
     inizioSulSerio: null, testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
@@ -485,7 +485,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'santo del giorno corretto, dal calendario';
+  const NOVITA = 'Storni e rimborsi letti meglio';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -1244,7 +1244,9 @@
     const parole = A.paroleSignificative(descrizione);
     const val = Object.assign(m => m.tipo + '|' + m.categoria, { atteso: tipo + '|' + categoria });
     const no = smentite(parole, val, salvo);
-    for (const p of parole) { delete stato.imparate[p]; if (!no.has(p)) stato.imparate[p] = { tipo, categoria }; }   // in fondo: è la più nuova
+    // un rimborso («storno mass gainer», «reso scarpe zalando»): le parole sono la cosa rimborsata, non s'imparano come entrata (24/12/2026)
+    const rimborso = tipo === 'entrata' && A.eRimborso(descrizione);
+    if (!rimborso) for (const p of parole) { delete stato.imparate[p]; if (!no.has(p)) stato.imparate[p] = { tipo, categoria }; }   // in fondo: è la più nuova
     // anche la descrizione intera («=pizza amici»), che vince sul dizionario: corretta una volta, la stessa frase va lì da sola
     if (parole.length) {
       const intera = '=' + parole.join(' '), atteso = tipo + '|' + categoria;
@@ -1289,6 +1291,18 @@
       const k = '=' + A.paroleSignificative(m.descrizione).join(' ');
       if (!intere.has(k)) intere.set(k, new Set());
       intere.get(k).add(m.tipo + '|' + m.categoria);
+    }
+    // le parole imparate da un rimborso prima del 24/12/2026 («storno mass gainer»): via, se nessun movimento senza parole
+    // di rimborso le conferma («totto» resta: c'è anche «McDonald Totto»)
+    const daRimborso = new Set(), confermate = new Set();
+    for (const m of stato.movimenti) {
+      if (eSpostamento(m) || m.tipo !== 'entrata') continue;
+      const r = A.eRimborso(m.descrizione);
+      for (const p of A.paroleSignificative(m.descrizione)) (r ? daRimborso : confermate).add(p + '|' + m.categoria);
+    }
+    for (const [p, v] of Object.entries(stato.imparate)) {
+      if (p[0] !== '=' && v && v.tipo === 'entrata' && !A.MARCA_RIMBORSO.has(p) && daRimborso.has(p + '|' + v.categoria) &&
+        !confermate.has(p + '|' + v.categoria)) { delete stato.imparate[p]; tolte++; }
     }
     for (const [p, v] of Object.entries(stato.imparate)) {
       if (p[0] === '=') {

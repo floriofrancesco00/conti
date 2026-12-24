@@ -27,7 +27,7 @@
       { nome: 'Casa', icona: '🏠', parole: ['casa', 'bolletta', 'luce', 'gas', 'enel', 'hera', 'veritas', 'acqua', 'internet', 'fibra', 'wifi', 'affitto', 'condominio', 'tari', 'manutenzione', 'idraulico', 'elettricista', 'ikea', 'brico', 'mobili', 'elettrodomestico', 'pulizie', 'detersivi', 'ferramenta'] },
       { nome: 'Abbonamenti', icona: '📱', parole: ['abbonamento', 'abbonamenti', 'ricarica', 'telefono', 'tim', 'vodafone', 'wind', 'iliad', 'ho mobile', 'fastweb', 'netflix', 'spotify', 'disney', 'prime video', 'amazon prime', 'dazn', 'now tv', 'sky', 'icloud', 'apple one', 'youtube premium', 'claude', 'chatgpt'] },
       { nome: 'Salute', icona: '💊', parole: ['farmacia', 'medicine', 'medicina', 'farmaco', 'medico', 'mediche', 'dottore', 'dentista', 'visita', 'analisi', 'esami del sangue', 'ticket', 'ottico', 'occhiali', 'lenti', 'fisioterapista', 'osteopata', 'psicologo'] },
-      { nome: 'Attività fisica', icona: '🏋️', parole: ['palestra', 'scherma', 'piscina', 'nuoto', 'calcetto', 'tennis', 'padel', 'yoga', 'integratori', 'proteine', 'creatina', 'whey', 'sport', 'allenamento', 'personal trainer', 'decathlon', 'attivita fisica'] },
+      { nome: 'Attività fisica', icona: '🏋️', parole: ['palestra', 'scherma', 'piscina', 'nuoto', 'calcetto', 'tennis', 'padel', 'yoga', 'integratori', 'proteine', 'creatina', 'whey', 'mass gainer', 'gainer', 'myprotein', 'my protein', 'protein', 'sport', 'allenamento', 'personal trainer', 'decathlon', 'attivita fisica'] },
       { nome: 'Formazione', icona: '📚', parole: ['corso', 'patente', 'libro', 'scuola', 'esame', 'lezione', 'formazione', 'udemy', 'master', 'universita'] },
       { nome: 'Svago', icona: '🎲', parole: ['svago', 'bar', 'aperitivo', 'spritz', 'birra', 'cocktail', 'drink', 'pub', 'vino', 'bacaro', 'amaro', 'shot', 'locale', 'speakeasy', 'speak easy', 'club', 'discoteca', 'serata', 'cinema', 'concerto', 'teatro', 'museo', 'mostra', 'videogioco', 'gioco', 'steam', 'playstation', 'ps5', 'xbox', 'nintendo', 'dadi', 'fumetti', 'evento', 'bowling', 'escape room'] },
       { nome: 'Viaggi', icona: '✈️', parole: ['viaggio', 'volo', 'aereo', 'ryanair', 'easyjet', 'wizz', 'hotel', 'albergo', 'airbnb', 'booking', 'ostello', 'vacanza', 'traghetto', 'noleggio'] },
@@ -46,7 +46,7 @@
     entrata: [
       { nome: 'Provvigioni', icona: '💼', parole: ['provvigione', 'commissione', 'fattura', 'cliente'] },
       { nome: 'Stipendio', icona: '💶', parole: ['stipendio', 'busta paga'] },
-      { nome: 'Rimborsi', icona: '↩️', parole: ['rimborso', 'rimborsato', 'restituito', 'ridato', 'reso'] },
+      { nome: 'Rimborsi', icona: '↩️', parole: ['rimborso', 'rimborsato', 'restituito', 'ridato', 'reso', 'storno', 'stornato', 'stornati'] },
       { nome: 'Donazioni', icona: '🎁', parole: ['donazione', 'donazioni', 'donato', 'donati', 'regalo', 'regalato', 'regalati'] },
       { nome: 'Vendite', icona: '🏷️', parole: ['venduto', 'vendita', 'vinted', 'subito', 'ebay'] },
       { nome: 'Favori', icona: '🌱', parole: ['favore', 'favori'] },
@@ -74,7 +74,7 @@
   // «proventi da certificati» (08/12/2026, trovato rileggendo i suoi movimenti): era un'uscita in Investimenti
   const RENDITA = ['dividendo', 'dividendi', 'cedola', 'cedole', 'interessi', 'staking', 'provento', 'proventi', 'rendimento', 'rendimenti'];
   const ENTRA = ['entrata', 'entrate', 'incassato', 'incassati', 'incasso', 'ricevuto', 'ricevuti', 'provvigione',
-    'provvigioni', 'stipendio', 'rimborso', 'rimborsi', 'guadagnato', 'guadagnati', 'guadagno', 'venduto', 'venduti',
+    'provvigioni', 'stipendio', 'rimborso', 'rimborsi', 'storno', 'stornato', 'stornati', 'guadagnato', 'guadagnati', 'guadagno', 'venduto', 'venduti',
     'vendita', 'mi ha dato', 'mi hanno dato', 'mi ha pagato', 'mi hanno pagato', 'mi ha restituito', 'mi hanno restituito',
     'mi ha ridato', 'mi hanno ridato', 'mi ha rimborsato', 'mi hanno rimborsato', 'mi ha regalato', 'mi hanno regalato',
     'bonifico da', 'bonifico ricevuto', 'commissione', 'commissioni', 'busta paga'];
@@ -606,6 +606,15 @@
       .filter(p => p.length >= 3 && !VUOTE.has(p) && !SENZA_SENSO.has(p) && !/^\d+$/.test(p));
   }
 
+  // 24/12/2026: «Storno mass gainer da my protein», corretto in Rimborsi, aveva insegnato «mass», «gainer», «protein» =
+  // entrata, e «mass gainer 40» diventava un +40 €. In un rimborso le altre parole sono la cosa rimborsata, che di solito
+  // si compra: da una frase così si impara solo la descrizione intera (vedi impara in app.js)
+  const MARCA_RIMBORSO = new Set(['rimborso', 'rimborsi', 'rimborsato', 'rimborsati', 'rimborsata', 'restituito', 'restituiti', 'restituita',
+    'ridato', 'ridati', 'reso', 'resi', 'storno', 'storni', 'stornato', 'stornati', 'stornata']);
+  function eRimborso(descrizione) {
+    return normalizza(descrizione).replace(/[^a-z0-9&' ]/g, ' ').split(/\s+/).some(p => MARCA_RIMBORSO.has(p));
+  }
+
   function esiste(tipo, nome, personali) { return elenco(tipo, personali).some(c => c.nome === nome && !c.nascosta); }
 
   // ---------------------------------------------------------------- conti nominati nella frase (15/11/2026)
@@ -996,5 +1005,5 @@
   }
 
   globale.Analizza = { analizza, analizzaFrasi, dividi, CATEGORIE, RIPIEGO, RINOMINATE, ICONE_CAMBIATE, INVESTIMENTI, RITIRATO,
-    CONTI, CONTO_BASE, SPOSTAMENTO, elenco, ripiego, perBase, paroleSignificative, icona, isoDa, normalizza, numeroDaParola };
+    CONTI, CONTO_BASE, SPOSTAMENTO, elenco, ripiego, perBase, paroleSignificative, eRimborso, MARCA_RIMBORSO, icona, isoDa, normalizza, numeroDaParola };
 })(typeof window !== 'undefined' ? window : globalThis);
