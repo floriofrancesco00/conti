@@ -2,12 +2,11 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.12.24-1807';
+  const VERSIONE = '2026.12.24-2021';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
-    inizioSulSerio: null, testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
+    testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
   const CHIAVE_PREF = ED.chiavePref;
-  const INIZIO_SUL_SERIO = ED.inizioSulSerio;   // null nelle edizioni senza periodo di prova
   const A = window.Analizza;
   const V = window.Voce;
   const S = window.Suoni;   // dal 17/11/2026: registrazioni vere, vedi suoni.js
@@ -485,7 +484,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'Storni e rimborsi letti meglio';
+  const NOVITA = 'Calendario più leggibile';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -2138,7 +2137,7 @@
       taglio1 = stessoGiorno ? oggiIso : fine1; taglio0 = stessoGiorno ? dataNelMese(p, ora.getDate()) : fine0;
       nome = MESI[vista.mese === 0 ? 11 : vista.mese - 1];
     }
-    if (da1 > oggiIso || (INIZIO_SUL_SERIO && da0 < INIZIO_SUL_SERIO)) return null;
+    if (da1 > oggiIso) return null;
     // un passaggio solo sui movimenti (con 1500 movimenti e il processore rallentato si sentiva, 17/11/2026)
     const ora_ = [], prima_ = [];
     let primo = '9999';
@@ -2231,7 +2230,6 @@
     disegnaAutonomia();
     disegnaOcchi();
     disegnaBanner();
-    disegnaBannerProva();
   }
 
   // i due occhi (accanto al saldo del mese e nel riquadro dei saldi) dicono e cambiano la stessa cosa
@@ -3532,7 +3530,6 @@
     stato = Object.assign(vuoto(), tieni);
     vista.filtro = null;
     scelte = [];
-    if (INIZIO_SUL_SERIO && isoOggi() >= INIZIO_SUL_SERIO) { pref.proveChiuse = true; scriviPref(); }
     scrivi();
     chiudiFoglio();
     rileggi();
@@ -3606,11 +3603,9 @@
   }
   function confermaTutto() {
     const n = stato.movimenti.length, f = stato.ricorrenti.length, s = CONTI_ID.filter(c => stato.saldi[c]).length;
-    const inizio = INIZIO_SUL_SERIO && isoOggi() >= INIZIO_SUL_SERIO ? stato.movimenti.filter(m => m.data >= INIZIO_SUL_SERIO && !m.ricorrente).length : 0;
     apriFoglio('Sei proprio sicuro?', corpo => {
       corpo.appendChild(el('p', 'allarme', '🧨 Stai per cancellare ' + [n ? movimenti_(n) : '', f ? f + (f === 1 ? ' spesa ricorrente' : ' spese ricorrenti') : '',
         s ? s + (s === 1 ? ' saldo' : ' saldi') : ''].filter(Boolean).join(', ') + '.'));
-      if (inizio) corpo.appendChild(el('p', 'avviso', 'Compresi ' + movimenti_(inizio) + ' da dicembre in poi.'));
       corpo.appendChild(el('p', '', 'Una copia resta in Menù → Copie automatiche.'));
       const riga = el('div', 'riga-tasti colonna');
       const si = tasto('tasto-pericolo pieno', 'Sì, si riparte da vuoto', cancellaTutto);
@@ -3635,27 +3630,6 @@
       corpo.appendChild(riga);
     });
   }
-
-  // Dal 15/11/2026 (sua richiesta) le prove di novembre si cancellano tranne quelle in Cripto e le spese ricorrenti,
-  // come «Tutto tranne Cripto e spese ricorrenti». Francesco: usata a dicembre, questa cancellazione si toglie dal
-  // codice (riquadro bannerProva, INIZIO_SUL_SERIO, pref.proveChiuse).
-  const unaProva = m => m.data < INIZIO_SUL_SERIO && daCancellare(TRANNE_CRIPTO)(m);
-  function disegnaBannerProva() {
-    if (!INIZIO_SUL_SERIO) { $('bannerProva').hidden = true; return; }
-    const prove = stato.movimenti.filter(unaProva);
-    const tenute = stato.movimenti.filter(m => m.data < INIZIO_SUL_SERIO && !unaProva(m)).length;
-    const mostra = isoOggi() >= INIZIO_SUL_SERIO && !pref.proveChiuse && prove.length > 0;
-    $('bannerProva').hidden = !mostra;
-    if (mostra) $('bannerProvaTesto').textContent = 'Dal 1° dicembre si fa sul serio. Riparti da vuoto, o cancello ' + (prove.length === 1 ? 'il movimento di prova segnato' : 'i ' + prove.length + ' movimenti di prova segnati') +
-      ' prima?' + (tenute ? ' Così tengo ' + (tenute === 1 ? 'quello' : 'i ' + tenute) + ' in cripto e delle spese ricorrenti.' : ' Così cripto e spese ricorrenti restano.');
-  }
-  $('provaTieni').addEventListener('click', () => { pref.proveChiuse = true; scriviPref(); disegnaBannerProva(); });
-  $('provaTutto').addEventListener('click', confermaTutto);
-  $('provaCancella').addEventListener('click', () => {
-    pref.proveChiuse = true;
-    scriviPref();
-    cancella(unaProva, 'Cancellate le prove: cripto e spese ricorrenti restano');
-  });
 
   // ================================================================ sfondi
   let sfondi = [];   // da sfondi/sfondi.json: id, nome, autore, licenza, fonte

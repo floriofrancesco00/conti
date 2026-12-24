@@ -206,7 +206,6 @@ main { padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-are
 .avviso::before { content: "⚠︎ "; }
 
 .banner { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 12px 14px; }
-.banner-tasti { display: flex; gap: 8px; margin-left: auto; }
 .tasto-secondario.pericolo { color: var(--critico); border-color: var(--critico); }
 .banner p { flex: 1; font-size: 14px; color: var(--testo-2); }
 
@@ -559,7 +558,6 @@ button.aut-riga:active { background: var(--superficie-2); }
 .tasto-occhio:active { background: var(--superficie-2); }
 
 /* l avviso delle prove di novembre: la frase sopra, i tasti sotto (col testo lungo si stringeva in una colonna) */
-#bannerProva p { flex-basis: 100%; }
 
 /* ---------------------------------------------------------------- 17/11/2026: lente, le solite, confronto, grafico, feste */
 .testata-tasti { display: flex; gap: 8px; flex-shrink: 0; }
@@ -605,6 +603,10 @@ body.voce-attiva .scorciatoie { display: none; }
 .cal-giorno.oggi .cal-numero { color: var(--testo); font-weight: 700; }
 .cal-uscite { font-size: 13px; font-weight: 650; letter-spacing: -0.2px; white-space: nowrap; }
 .cal-entrate { font-size: 11px; font-weight: 600; color: var(--positivo); white-space: nowrap; }
+/* 24/12/2026: sul blu dei giorni più cari il verde e il grigio piccoli scendevano a 2,9 a 1 (misura_contrasto.py) */
+.cal-giorno.speso .cal-numero { color: var(--testo); }
+.cal-giorno.speso .cal-entrate { color: #003f00; }
+@media (prefers-color-scheme: dark) { .cal-giorno.speso .cal-entrate { color: #8dffa8; } }
 .cal-vuoto { min-height: 50px; }
 @media (max-width: 360px) {
   .cal-testa, .calendario { gap: 3px; }
