@@ -2,7 +2,7 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.12.27-1542';
+  const VERSIONE = '2026.12.27-1859';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
     testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
@@ -484,7 +484,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'i rimborsi non confondono più le categorie; i movimenti aggiunti dal PC arrivano da soli';
+  const NOVITA = 'i movimenti aggiunti dal PC entrano anche se il menù è aperto';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -3377,17 +3377,26 @@
   // La posta in arrivo (27/12/2026, «aggiungimi lo storno»): righe messe dal PC in GH_POSTA, nello stesso repository privato e
   // nel formato dell'esportazione. Entrano da sole aprendo l'app. Solo movimenti con un id: niente saldi, fissi o parole
   // imparate. Ogni id una volta sola (gh.posta), così uno cancellato da lui non torna.
-  let postaInCorso = false;
+  // Col foglio aperto aspetta che si chiuda, senza rete riprova (27/12/2026: provava una volta sola, 3 secondi dopo l'apertura;
+  // lui aveva già aperto il menù e lo storno non è entrato).
+  let postaInCorso = false, timerPosta = null;
+  function postaTraPoco(ms) { clearTimeout(timerPosta); timerPosta = setTimeout(leggiPosta, ms); }
   async function leggiPosta() {
-    const ferma = () => !gh.token || !gh.utente || gh.sospesa || ghInPausa() || foglioAperto() || document.hidden;
+    const ferma = () => {
+      if (!gh.token || !gh.utente || gh.sospesa || ghInPausa() || document.hidden) return true;
+      if (!foglioAperto()) return false;
+      postaTraPoco(1000);
+      return true;
+    };
     if (postaInCorso || ferma()) return 0;
     postaInCorso = true;
     try {
       const cartella = '/repos/' + gh.utente + '/' + GH_REPO + '/contents/';
       const elenco = await chiamaGh('GET', cartella);   // prima l'elenco: di solito la posta non c'è
-      if (elenco.stato !== 200 || !Array.isArray(elenco.dati) || !elenco.dati.some(f => f && f.name === GH_POSTA)) return 0;
+      if (elenco.stato !== 200) { postaTraPoco(60000); return 0; }
+      if (!Array.isArray(elenco.dati) || !elenco.dati.some(f => f && f.name === GH_POSTA)) return 0;
       const r = await chiamaGh('GET', cartella + GH_POSTA, null, true);
-      if (r.stato !== 200 || typeof r.dati !== 'string' || ferma()) return 0;
+      if (r.stato !== 200 || typeof r.dati !== 'string') { postaTraPoco(60000); return 0; }
       const visti = new Set(gh.posta || []);
       const nuove = r.dati.split(/\r?\n/).map(x => x.trim()).filter(x => {
         const id = (x.split(';')[5] || '').trim();
@@ -3409,7 +3418,7 @@
         mostraToast(esito.aggiunti === 1 ? '📬 Aggiunto: ' + c[4].trim() : '📬 Aggiunti ' + movimenti_(esito.aggiunti), null, null, 8000);
       }
       return esito.aggiunti;
-    } catch (e) { return 0; }   // senza rete: la prossima volta
+    } catch (e) { postaTraPoco(20000); return 0; }   // senza rete: riprova
     finally { postaInCorso = false; }
   }
   function quandoGh(ms) {
@@ -4878,10 +4887,10 @@
   githubTraPoco(5000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (timerGh) { clearTimeout(timerGh); timerGh = null; copiaSuGithub(); } }
-    else { githubTraPoco(4000); setTimeout(leggiPosta, 2500); }
+    else { githubTraPoco(4000); postaTraPoco(800); }
   });
-  window.addEventListener('online', () => { githubTraPoco(1500); setTimeout(leggiPosta, 1000); });
-  setTimeout(leggiPosta, 3000);
+  window.addEventListener('online', () => { githubTraPoco(1500); postaTraPoco(1000); });
+  postaTraPoco(800);
   $('modSaldo').addEventListener('click', () => apriSaldo(vista.conto || undefined));
   $('velo').addEventListener('click', chiudiFoglio);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && foglioAperto()) chiudiFoglio(true); });
