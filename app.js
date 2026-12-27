@@ -2,7 +2,7 @@
 (async function () {
   'use strict';
 
-  const VERSIONE = '2026.12.24-2021';
+  const VERSIONE = '2026.12.27-1542';
   const ED = Object.assign({ nome: 'principale', titolo: 'Conti', chiave: 'conti.v1', chiavePref: 'conti.preferenze',
     testoCopia: 'È la tua copia di sicurezza.', avvisoCopiato: 'Copiato' }, window.EDIZIONE || {});
   const CHIAVE = ED.chiave;
@@ -244,7 +244,7 @@
   }
   // la copia su GitHub (vedi «copia su GitHub»): il suo stato sta qui perché scrivi() lo usa
   const CHIAVE_GH = CHIAVE + '.github';
-  const GH_REPO = ED.repoDati || 'conti-dati', GH_FILE = 'conti.txt', GH_API = 'https://api.github.com';
+  const GH_REPO = ED.repoDati || 'conti-dati', GH_FILE = 'conti.txt', GH_POSTA = 'da-aggiungere.txt', GH_API = 'https://api.github.com';
   let gh = {};
   try { gh = JSON.parse(localStorage.getItem(CHIAVE_GH) || '{}') || {}; } catch (e) { gh = {}; }
   const scriviGh = () => { try { localStorage.setItem(CHIAVE_GH, JSON.stringify(gh)); } catch (e) { /* niente */ } };
@@ -484,7 +484,7 @@
   // 3. Ricaricata, un avviso dice che si è aggiornata e cosa c'è di nuovo (NOVITA la scrive pubblica.py --novita).
   // Safari risponde a reg.update() solo a installazione finita (provato su WebKit il 10/11/2026): la versione del
   // service worker gliela si chiede con un messaggio.
-  const NOVITA = 'Calendario più leggibile';
+  const NOVITA = 'i rimborsi non confondono più le categorie; i movimenti aggiunti dal PC arrivano da soli';
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ancoraUnaVolta = false, ultimoTocco = 0, ultimoControllo = null;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
@@ -1228,12 +1228,16 @@
   // corretto in Rimborsi sui contanti, aveva insegnato «mcdonald» = entrata Rimborsi in contanti: il McDonald dopo sarebbe stato
   // un +15 € di rimborso. Ma «McDonald» era già un'uscita di Cibo sul digitale: una parola che ha voluto dire due cose
   // diverse non è un indizio. Si guarda ogni movimento segnato (tranne quello che si sta correggendo).
+  // Il rimborso di una cosa comprata non smentisce la spesa (27/12/2026): con «Storno massaggiatore» fra i movimenti,
+  // «massaggiatore» restava imparato solo fino alla riapertura e poi finiva in Altro.
+  function rimborsoDi(m) { return m.tipo === 'entrata' && A.eRimborso(m.descrizione); }
   function smentite(parole, valore, salvo) {
     const fuori = new Set();
     if (!parole.length) return fuori;
     const cerca = new Set(parole);
     for (const m of stato.movimenti) {
       if (m === salvo || eSpostamento(m)) continue;
+      if (String(valore.atteso).startsWith('uscita|') && rimborsoDi(m)) continue;
       const v = valore(m);
       for (const p of A.paroleSignificative(m.descrizione)) if (cerca.has(p) && v !== valore.atteso) fuori.add(p);
     }
@@ -1273,13 +1277,14 @@
   // Torna quante ne ha tolte.
   function pulisciImparate() {
     let tolte = 0;
-    const viste = new Map();   // parola → { cat: Set, conti: Set }
+    const viste = new Map();   // parola → { cat: Set, conti: Set, spese: Set (cat senza i rimborsi) }
     for (const m of stato.movimenti) {
       if (eSpostamento(m)) continue;
       for (const p of A.paroleSignificative(m.descrizione)) {
         if (!(p in stato.imparate) && !(p in stato.imparatiConti)) continue;
-        if (!viste.has(p)) viste.set(p, { cat: new Set(), conti: new Set() });
+        if (!viste.has(p)) viste.set(p, { cat: new Set(), conti: new Set(), spese: new Set() });
         viste.get(p).cat.add(m.tipo + '|' + m.categoria);
+        if (!rimborsoDi(m)) viste.get(p).spese.add(m.tipo + '|' + m.categoria);
         viste.get(p).conti.add(contoDi(m));
       }
     }
@@ -1310,7 +1315,8 @@
         continue;
       }
       const w = viste.get(p);
-      if (vuota(p) || !v || (w && (w.cat.size > 1 || !w.cat.has(v.tipo + '|' + v.categoria)))) { delete stato.imparate[p]; tolte++; }
+      const cat = w && (v && v.tipo === 'uscita' ? w.spese : w.cat);
+      if (vuota(p) || !v || (cat && cat.size && (cat.size > 1 || !cat.has(v.tipo + '|' + v.categoria)))) { delete stato.imparate[p]; tolte++; }
     }
     for (const [p, c] of Object.entries(stato.imparatiConti)) {
       const w = viste.get(p);
@@ -3368,6 +3374,44 @@
     githubTraPoco(2000);
     return true;
   }
+  // La posta in arrivo (27/12/2026, «aggiungimi lo storno»): righe messe dal PC in GH_POSTA, nello stesso repository privato e
+  // nel formato dell'esportazione. Entrano da sole aprendo l'app. Solo movimenti con un id: niente saldi, fissi o parole
+  // imparate. Ogni id una volta sola (gh.posta), così uno cancellato da lui non torna.
+  let postaInCorso = false;
+  async function leggiPosta() {
+    const ferma = () => !gh.token || !gh.utente || gh.sospesa || ghInPausa() || foglioAperto() || document.hidden;
+    if (postaInCorso || ferma()) return 0;
+    postaInCorso = true;
+    try {
+      const cartella = '/repos/' + gh.utente + '/' + GH_REPO + '/contents/';
+      const elenco = await chiamaGh('GET', cartella);   // prima l'elenco: di solito la posta non c'è
+      if (elenco.stato !== 200 || !Array.isArray(elenco.dati) || !elenco.dati.some(f => f && f.name === GH_POSTA)) return 0;
+      const r = await chiamaGh('GET', cartella + GH_POSTA, null, true);
+      if (r.stato !== 200 || typeof r.dati !== 'string' || ferma()) return 0;
+      const visti = new Set(gh.posta || []);
+      const nuove = r.dati.split(/\r?\n/).map(x => x.trim()).filter(x => {
+        const id = (x.split(';')[5] || '').trim();
+        return /^\d{4}-\d{2}-\d{2};/.test(x) && id && !visti.has(id);
+      });
+      if (!nuove.length) return 0;
+      await salvaCopia('prima della posta');
+      if (ferma()) return 0;
+      const inizio = Date.now();
+      const esito = importaTesto('#schema ' + SCHEMA + '\n' + nuove.join('\n'));
+      if (nonSalvato >= inizio) return 0;   // non salvato: l'avviso l'ha già dato scrivi()
+      const dentro = new Set(stato.movimenti.map(m => m.id));
+      gh.posta = [...visti, ...nuove.map(x => x.split(';')[5].trim()).filter(id => dentro.has(id))].slice(-300);
+      scriviGh();
+      rileggi();
+      disegna();
+      if (esito.aggiunti) {
+        const c = nuove[0].split(';');
+        mostraToast(esito.aggiunti === 1 ? '📬 Aggiunto: ' + c[4].trim() : '📬 Aggiunti ' + movimenti_(esito.aggiunti), null, null, 8000);
+      }
+      return esito.aggiunti;
+    } catch (e) { return 0; }   // senza rete: la prossima volta
+    finally { postaInCorso = false; }
+  }
   function quandoGh(ms) {
     const d = new Date(ms), p = n => String(n).padStart(2, '0');
     return etichettaGiorno(A.isoDa(d)).toLowerCase() + ' alle ' + p(d.getHours()) + ':' + p(d.getMinutes());
@@ -4834,9 +4878,10 @@
   githubTraPoco(5000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (timerGh) { clearTimeout(timerGh); timerGh = null; copiaSuGithub(); } }
-    else githubTraPoco(4000);
+    else { githubTraPoco(4000); setTimeout(leggiPosta, 2500); }
   });
-  window.addEventListener('online', () => githubTraPoco(1500));
+  window.addEventListener('online', () => { githubTraPoco(1500); setTimeout(leggiPosta, 1000); });
+  setTimeout(leggiPosta, 3000);
   $('modSaldo').addEventListener('click', () => apriSaldo(vista.conto || undefined));
   $('velo').addEventListener('click', chiudiFoglio);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && foglioAperto()) chiudiFoglio(true); });
@@ -4973,6 +5018,6 @@
     materializza, migra, apriEsporta, apriTrasloco, statoVoce: () => statoVoce, versionePronta: () => versionePronta,
     vista: () => vista, faseVoce: fase, scegliVistaConto, saldoVisibile: () => saldoVisibile,
     controllaVersione, novita: NOVITA, impara, imparaConto, pulisciImparate, soliteSpese, cerca, confronto, apriCerca, apriMovimenti, apriSuoni, spazioUsato,
-    apriAutonomia, apriFeste, elencoCopie, leggiDati, inIdb: () => inIdb, soloLettura: () => soloLettura, gh: () => gh, copiaSuGithub, apriGithub, salvaCopia, nuovoGiorno, festaDiOggi, santoDi: () => santoDi(oggi()), anteprimaFesta
+    apriAutonomia, apriFeste, elencoCopie, leggiDati, inIdb: () => inIdb, soloLettura: () => soloLettura, gh: () => gh, copiaSuGithub, leggiPosta, apriGithub, salvaCopia, nuovoGiorno, festaDiOggi, santoDi: () => santoDi(oggi()), anteprimaFesta
   };
 })();
